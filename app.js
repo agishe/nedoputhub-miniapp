@@ -161,40 +161,14 @@ async function uploadFile(file) {
   return resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
 }
 
-
 async function uploadMedia(files) {
   const media = [];
-
   for (let i = 0; i < files.length; i++) {
-    updateProgressLabel(
-      'Загрузка файла ' + (i + 1) + ' из ' + files.length + '...'
-    );
-
+    updateProgressLabel('Загрузка файла ' + (i + 1) + ' из ' + files.length + '...');
     const up = await uploadFile(files[i]);
-
-    if (!up.ok) {
-      throw new Error(
-        'Ошибка загрузки файла: ' + (up.detail || up.error || '?')
-      );
-    }
-
-    if (!up.file_id) {
-      throw new Error('Telegram не вернул file_id');
-    }
-
-    if (!up.max_token) {
-      throw new Error('MAX не вернул токен загруженного файла');
-    }
-
-    media.push({
-      type: up.media_type,
-      file_id: up.file_id,
-      max_token: up.max_token,
-      file_name: up.file_name || files[i].name || '',
-      mime_type: up.mime_type || files[i].type || ''
-    });
+    if (!up.ok) throw new Error('upload: ' + (up.error || '?'));
+    media.push({ type: up.media_type, file_id: up.file_id });
   }
-
   return media;
 }
 
