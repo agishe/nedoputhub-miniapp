@@ -481,6 +481,7 @@ function bindTabs() {
       if (t.dataset.tab === 'moderation') loadModeration();
       if (t.dataset.tab === 'schedule') loadSchedule();
       if (t.dataset.tab === 'stats') loadStats();
+      if (t.dataset.tab === 'settings') loadSettings();
     };
   });
 
@@ -732,5 +733,46 @@ window.addEventListener('unhandledrejection', function (e) {
 window.addEventListener('error', function (e) {
   try { console.error('Window error:', e.message); } catch (_) {}
 });
+
+async function loadSettings() {
+  const el = $('settings-content');
+  el.innerHTML = '<div class="spinner small"></div>';
+  try {
+    const data = await api('/mini/admin/settings/get');
+    if (!data.ok) throw new Error(data.detail || data.error);
+    
+    const enabled = data.crosspost_enabled;
+    const btnClass = enabled ? 'btn-reject' : 'btn-publish';
+    const btnText = enabled ? '🔴 Выключить кросспостинг' : '🟢 Включить кросспостинг';
+    
+    el.innerHTML = `
+      <div class="mod-card" style="margin-top: 16px;">
+        <div class="mod-head"><strong>Кросспостинг в MAX</strong></div>
+        <div class="mod-text" style="font-size: 15px;">
+          Текущий статус: <b>${enabled ? 'Включен ✅' : 'Выключен ❌'}</b><br>
+          <span style="font-size: 13px; opacity: 0.7;">Если выключить, посты будут публиковаться только в Telegram и не будут уходить в MAX.</span>
+        </div>
+        <div class="mod-actions">
+          <button id="toggle-crosspost-btn" class="${btnClass}">${btnText}</button>
+        </div>
+      </div>
+    `;
+    
+    $('toggle-crosspost-btn').onclick = async function() {
+      this.disabled = true;
+      this.textContent = '⏳...';
+      try {
+        const r = await api('/mini/admin/settings/toggle', 'POST');
+        if (!r.ok) throw new Error(r.detail || r.error);
+        await loadSettings();
+      } catch (e) {
+        tg.showAlert('Ошибка: ' + e.message);
+        this.disabled = false;
+      }
+    };
+  } catch (e) {
+    el.innerHTML = '<p class="err">Ошибка: ' + esc(e.message) + '</p>';
+  }
+}
 
 window.addEventListener('load', boot);
