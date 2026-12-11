@@ -3,6 +3,12 @@ const isMax = !!window.WebApp && window.WebApp.initData !== undefined;
 const platform = isMax ? 'max' : 'tg';
 const tg = isMax ? window.WebApp : window.Telegram.WebApp;
 
+console.log('=== MAX DEBUG ===', {
+  hasWebApp: !!window.WebApp,
+  initData: window.WebApp ? window.WebApp.initData : 'no webapp',
+  platform: platform
+});
+
 const MAX_TEXT_LEN = 32768;
 const MAX_FILES = 20;
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
