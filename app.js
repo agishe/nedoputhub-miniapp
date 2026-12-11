@@ -1,5 +1,7 @@
-const WORKER_URL = 'https://tg-proxy.nedoputhub.workers.dev';
-const tg = window.Telegram.WebApp;
+const WORKER_URL = 'https://nedoput.dpdns.org';
+const isMax = !!window.WebApp && window.WebApp.initData !== undefined;
+const platform = isMax ? 'max' : 'tg';
+const tg = isMax ? window.WebApp : window.Telegram.WebApp;
 
 const MAX_TEXT_LEN = 32768;
 const MAX_FILES = 20;
@@ -143,12 +145,11 @@ async function api(path, method, body) {
   const opts = { method: method || 'GET', headers: {} };
 
   if ((method || 'GET') === 'GET') {
-    url += (url.includes('?') ? '&' : '?') + 'init_data=' + encodeURIComponent(initData);
+    url += (url.includes('?') ? '&' : '?') + 'init_data=' + encodeURIComponent(initData) + '&platform=' + platform;
   } else {
     opts.headers['Content-Type'] = 'application/json';
-    opts.body = JSON.stringify(Object.assign({}, body || {}, { init_data: initData }));
+    opts.body = JSON.stringify(Object.assign({}, body || {}, { init_data: initData, platform: platform }));
   }
-
   const resp = await fetch(url, opts);
   return resp.json().catch(function () { return { ok: false, error: 'bad_json', detail: 'Ошибка чтения ответа сервера' }; });
 }
@@ -156,6 +157,7 @@ async function api(path, method, body) {
 async function uploadFile(file) {
   const fd = new FormData();
   fd.append('init_data', tg.initData || '');
+  fd.append('platform', platform); // <--- Добавили передачу платформы
   fd.append('file', file);
   const resp = await fetch(WORKER_URL + '/mini/upload', { method: 'POST', body: fd });
   return resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
