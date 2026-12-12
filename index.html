@@ -4,8 +4,24 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Недопутешественники</title>
+  <!-- Telegram WebApp SDK через прокси Cloudflare Worker, чтобы не зависеть от блокировки telegram.org -->
   <script src="https://nedoput.dpdns.org/tg-web-app.js"></script>
+  <!-- MAX WebApp SDK -->
   <script src="https://st.max.ru/js/max-web-app.js"></script>
+  <!-- Раннее применение темы (до рендера), чтобы не было вспышки светлой темы.
+       В Telegram ничего не делает — там тема нативная. -->
+  <script>
+    (function () {
+      try {
+        var inTG = !!(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
+        if (inTG) return;
+        var saved = localStorage.getItem('nedoput_theme');
+        var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = saved === 'dark' || (!saved && sysDark);
+        if (dark) document.documentElement.classList.add('theme-dark');
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,7 +37,10 @@
   </div>
 
   <div id="main" class="screen hidden">
-    <div class="user-bar" id="user-bar"></div>
+    <div class="top-bar">
+      <div class="user-bar" id="user-bar"></div>
+      <button id="theme-toggle" class="theme-toggle hidden" aria-label="Переключить тему">🌙</button>
+    </div>
 
     <nav class="tabs hidden" id="tabs">
       <button class="tab active" data-tab="submit">📸 Предложить</button>
