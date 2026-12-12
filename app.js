@@ -205,8 +205,12 @@ async function uploadMedia(files) {
 }
 
 async function boot() {
-  tg.ready();
-  tg.expand();
+  if (!tg) {
+    showError('Не удалось загрузить Telegram WebApp API. Обновите страницу или откройте Mini App из Telegram.');
+    return;
+  }
+  if (typeof tg.ready === 'function') { try { tg.ready(); } catch (_) {} }
+  if (typeof tg.expand === 'function') { try { tg.expand(); } catch (_) {} }
   try {
     const auth = await api('/mini/auth', 'POST', {});
     if (!auth.ok) throw new Error(auth.detail || auth.error || 'auth failed');
