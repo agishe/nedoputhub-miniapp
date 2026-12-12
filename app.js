@@ -1,7 +1,31 @@
 const WORKER_URL = 'https://nedoput.dpdns.org';
-const isMax = !!window.WebApp && window.WebApp.initData !== undefined;
-const platform = isMax ? 'max' : 'tg';
-const tg = isMax ? window.WebApp : window.Telegram.WebApp;
+
+// ===== Определение платформы (TG / MAX) =====
+const tgApi  = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+const maxApi = window.WebApp ? window.WebApp : null;
+
+const hasTgInitData  = !!(tgApi  && typeof tgApi.initData  === 'string' && tgApi.initData.length  > 0);
+const hasMaxInitData = !!(maxApi && typeof maxApi.initData === 'string' && maxApi.initData.length > 0);
+
+let platform;
+let tg;
+
+if (hasTgInitData) {
+  platform = 'tg';
+  tg = tgApi;
+} else if (hasMaxInitData) {
+  platform = 'max';
+  tg = maxApi;
+} else if (tgApi) {
+  platform = 'tg';
+  tg = tgApi;
+} else if (maxApi) {
+  platform = 'max';
+  tg = maxApi;
+} else {
+  platform = 'unknown';
+  tg = null;
+}
 
 console.log('=== MAX DEBUG ===', {
   hasWebApp: !!window.WebApp,
