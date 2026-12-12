@@ -7,6 +7,16 @@
   --button-text: var(--tg-theme-button-text-color, #ffffff);
 }
 
+/* ===== Тёмная тема для MAX и браузера (в Telegram не применяется) ===== */
+html.theme-dark {
+  --bg: #17212b;
+  --text: #ffffff;
+  --hint: #8a9aa8;
+  --secondary-bg: #232e3c;
+  --button: #5288c1;
+  --button-text: #ffffff;
+}
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
@@ -17,6 +27,7 @@ body {
   line-height: 1.4;
   padding: 16px;
   padding-bottom: 32px;
+  transition: background 0.2s, color 0.2s;
 }
 
 .screen { max-width: 640px; margin: 0 auto; }
@@ -92,10 +103,8 @@ textarea { resize: vertical; min-height: 120px; }
 .dynamic-hint.warn { background: rgba(255, 149, 0, 0.18); color: #8a5200; }
 .dynamic-hint b { font-weight: 600; }
 
-@media (prefers-color-scheme: dark) {
-  .dynamic-hint.warn { color: #ffb74d; }
-  .limits-note { background: rgba(255, 149, 0, 0.12); }
-}
+html.theme-dark .dynamic-hint.warn { color: #ffb74d; }
+html.theme-dark .limits-note { background: rgba(255, 149, 0, 0.12); }
 
 .toggle-group { display: flex; gap: 8px; margin-bottom: 8px; }
 
@@ -177,13 +186,49 @@ textarea { resize: vertical; min-height: 120px; }
 .result.ok { background: #d4edda; color: #155724; }
 .result.err { background: #f8d7da; color: #721c24; }
 
-.user-bar {
-  font-size: 13px;
-  color: var(--hint);
+html.theme-dark .result.ok { background: #1e3a24; color: #a5d6a5; }
+html.theme-dark .result.err { background: #3a1e1e; color: #ffb4b4; }
+
+/* ===== Верхняя панель: user-bar + кнопка темы ===== */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 16px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--secondary-bg);
 }
+
+.user-bar {
+  font-size: 13px;
+  color: var(--hint);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-toggle {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--secondary-bg);
+  background: var(--secondary-bg);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: transform 0.15s, background 0.15s;
+  flex-shrink: 0;
+  font-family: inherit;
+}
+.theme-toggle:active { transform: scale(0.9); }
 
 .tabs {
   display: flex;
@@ -347,6 +392,7 @@ details p { font-size: 14px; opacity: 0.9; line-height: 1.5; }
 
 .empty { text-align: center; color: var(--hint); padding: 30px 0; }
 .err { color: #d32f2f; }
+html.theme-dark .err { color: #ff6b6b; }
 
 /* ============ ПРОГРЕСС-БАР С МАШИНКОЙ ============ */
 .drive-progress {
@@ -366,6 +412,7 @@ details p { font-size: 14px; opacity: 0.9; line-height: 1.5; }
 }
 .drive-label.ok { color: #34c759; font-weight: 600; }
 .drive-label.err { color: #d32f2f; font-weight: 600; }
+html.theme-dark .drive-label.err { color: #ff6b6b; }
 
 .progress-road {
   position: relative;
