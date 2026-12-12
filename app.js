@@ -27,11 +27,64 @@ if (hasTgInitData) {
   tg = null;
 }
 
-console.log('=== MAX DEBUG ===', {
-  hasWebApp: !!window.WebApp,
-  initData: window.WebApp ? window.WebApp.initData : 'no webapp',
-  platform: platform
-});
+console.log('[app] platform =', platform, 'tg =', !!tg, 'tgInit=', hasTgInitData, 'maxInit=', hasMaxInitData);
+
+// ===== Тема (только для MAX и браузера; в Telegram нативно) =====
+const THEME_KEY = 'nedoput_theme'; // 'light' | 'dark' | null (auto)
+
+function getSystemTheme() {
+  try {
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+  } catch (_) {}
+  return 'light';
+}
+
+function getSavedTheme() {
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    if (v === 'light' || v === 'dark') return v;
+  } catch (_) {}
+  return null;
+}
+
+function applyTheme(theme) {
+  const html = document.documentElement;
+  if (theme === 'dark') html.classList.add('theme-dark');
+  else html.classList.remove('theme-dark');
+  const btn = document.getElementById('theme-toggle');
+  if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
+}
+
+function initTheme() {
+  // В Telegram тема управляется нативно через --tg-theme-*; ничего не трогаем
+  if (platform === 'tg') return;
+
+  const btn = document.getElementById('theme-toggle');
+  if (btn) btn.classList.remove('hidden');
+
+  const saved = getSavedTheme();
+  const theme = saved || getSystemTheme();
+  applyTheme(theme);
+
+  // Следим за системными изменениями, если пользователь не переопределил вручную
+  try {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq && typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', function (e) {
+        if (!getSavedTheme()) applyTheme(e.matches ? 'dark' : 'light');
+      });
+    }
+  } catch (_) {}
+
+  if (btn) {
+    btn.onclick = function () {
+      const current = document.documentElement.classList.contains('theme-dark') ? 'dark' : 'light';
+      const next = current === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
+    };
+  }
+}
 
 const MAX_TEXT_LEN = 32768;
 const MAX_FILES = 20;
@@ -56,7 +109,7 @@ const FAQ_DATA = [
   { q: "📭 Почему поста нет в канале?", a: "Возможно, он ещё на модерации, отклонён админом, или не прошёл проверку на спам/офтоп." }
 ];
 
-// ============ ПРОГРЕСС-БАР С МАШИНКОЙ ============
+// ===== Прогресс-бар =====
 let progressTimer = null;
 let progressAnimTimer = null;
 
@@ -128,23 +181,32 @@ function finishProgress(success) {
   }, 1500);
 }
 
-// ============ БАЗОВЫЕ УТИЛИТЫ ============
+// ===== Базовые утилиты =====
 function $(id) { return document.getElementById(id); }
-function show(id) { $(id).classList.remove('hidden'); }
-function hide(id) { $(id).classList.add('hidden'); }
+function show(id) { const el = $(id); if (el) el.classList.remove('hidden'); }
+function hide(id) { const el = $(id); if (el) el.classList.add('hidden'); }
 
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// showAlert с fallback для MAX
+function showAlert(msg) {
+  try {
+    if (tg && typeof tg.showAlert === 'function') { tg.showAlert(String(msg)); return; }
+  } catch (_) {}
+  try { window.alert(String(msg)); } catch (_) {}
+}
+
+// showConfirm с fallback для MAX
 function tgConfirm(message) {
   return new Promise(function (resolve) {
     try {
       if (tg && typeof tg.showConfirm === 'function') {
-        tg.showConfirm(message, function (ok) { resolve(!!ok); });
+        tg.showConfirm(String(message), function (ok) { resolve(!!ok); });
       } else if (typeof window.confirm === 'function') {
-        resolve(window.confirm(message));
+        resolve(window.confirm(String(message)));
       } else {
         resolve(false);
       }
@@ -169,8 +231,12 @@ function setBtnLoading(btn, loading) {
   }
 }
 
+function getInitData() {
+  return (tg && typeof tg.initData === 'string') ? tg.initData : '';
+}
+
 async function api(path, method, body) {
-  const initData = tg.initData || '';
+  const initData = getInitData();
   let url = WORKER_URL + path;
   const opts = { method: method || 'GET', headers: {} };
 
@@ -186,8 +252,8 @@ async function api(path, method, body) {
 
 async function uploadFile(file) {
   const fd = new FormData();
-  fd.append('init_data', tg.initData || '');
-  fd.append('platform', platform); // <--- Добавили передачу платформы
+  fd.append('init_data', getInitData());
+  fd.append('platform', platform);
   fd.append('file', file);
   const resp = await fetch(WORKER_URL + '/mini/upload', { method: 'POST', body: fd });
   return resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
@@ -204,13 +270,20 @@ async function uploadMedia(files) {
   return media;
 }
 
+// ===== Boot =====
 async function boot() {
   if (!tg) {
-    showError('Не удалось загрузить Telegram WebApp API. Обновите страницу или откройте Mini App из Telegram.');
+    showError('Не удалось загрузить WebApp API. Откройте Mini App из Telegram или MAX.');
     return;
   }
   if (typeof tg.ready === 'function') { try { tg.ready(); } catch (_) {} }
   if (typeof tg.expand === 'function') { try { tg.expand(); } catch (_) {} }
+
+  if (!getInitData()) {
+    showError('Нет данных авторизации. Откройте Mini App из Telegram или MAX (не в обычном браузере).');
+    return;
+  }
+
   try {
     const auth = await api('/mini/auth', 'POST', {});
     if (!auth.ok) throw new Error(auth.detail || auth.error || 'auth failed');
@@ -242,18 +315,21 @@ async function boot() {
 function showError(msg) {
   hide('loading');
   hide('main');
-  $('error-msg').textContent = msg;
+  const el = $('error-msg');
+  if (el) el.textContent = msg;
   show('error');
 }
 
 function renderUserBar() {
   const u = state.user;
   const name = u.first_name || u.username || ('id' + u.id);
-  $('user-bar').textContent = '👤 ' + name + (u.is_admin ? ' · админ' : '');
+  const el = $('user-bar');
+  if (el) el.textContent = '👤 ' + name + (u.is_admin ? ' · админ' : '');
 }
 
 function renderCatalogs() {
   const catsEl = $('cats');
+  if (!catsEl) return;
   catsEl.innerHTML = '';
   state.catalogs.categories.forEach(function (c) {
     const b = document.createElement('button');
@@ -268,6 +344,7 @@ function renderCatalogs() {
   });
 
   const cntEl = $('countries');
+  if (!cntEl) return;
   cntEl.innerHTML = '';
   state.catalogs.countries.forEach(function (c) {
     const b = document.createElement('button');
@@ -278,7 +355,7 @@ function renderCatalogs() {
         state.countries.delete(c.key);
       } else {
         if (state.countries.size >= 5) {
-          tg.showAlert('Можно выбрать не более 5 стран');
+          showAlert('Можно выбрать не более 5 стран');
           return;
         }
         state.countries.add(c.key);
@@ -291,10 +368,11 @@ function renderCatalogs() {
 
 function renderFAQ() {
   const el = $('faq-list');
+  if (!el) return;
   el.innerHTML = '';
   FAQ_DATA.forEach(function (item) {
     const details = document.createElement('details');
-    details.innerHTML = `<summary>${esc(item.q)}</summary><p>${esc(item.a)}</p>`;
+    details.innerHTML = '<summary>' + esc(item.q) + '</summary><p>' + esc(item.a) + '</p>';
     el.appendChild(details);
   });
 }
@@ -312,13 +390,17 @@ function updateDynamicHint(hasFiles) {
 }
 
 function updateCharCounter() {
-  const text = $('text').value;
-  const files = $('files').files;
+  const textEl = $('text');
+  const filesEl = $('files');
+  if (!textEl || !filesEl) return;
+  const text = textEl.value;
+  const files = filesEl.files;
   const hasFiles = files && files.length > 0;
   const len = text.length;
   const counter = $('char-counter');
   const btn = $('submit-btn');
   const res = $('submit-result');
+  if (!counter || !btn || !res) return;
 
   counter.textContent = len + ' / ' + MAX_TEXT_LEN;
   updateDynamicHint(hasFiles);
@@ -331,7 +413,7 @@ function updateCharCounter() {
   } else {
     counter.classList.remove('warning');
     btn.disabled = false;
-    if (res.textContent.indexOf('❌') === 0) {
+    if (res.textContent && res.textContent.indexOf('❌') === 0) {
       res.textContent = '';
       res.className = 'result';
     }
@@ -349,158 +431,179 @@ function bindSubmitForm() {
     };
   });
 
-  $('text').addEventListener('input', function () {
-    if (this.value.length > MAX_TEXT_LEN) {
-      this.value = this.value.slice(0, MAX_TEXT_LEN);
-    }
-    updateCharCounter();
-  });
+  const textEl = $('text');
+  if (textEl) {
+    textEl.addEventListener('input', function () {
+      if (this.value.length > MAX_TEXT_LEN) {
+        this.value = this.value.slice(0, MAX_TEXT_LEN);
+      }
+      updateCharCounter();
+    });
+  }
 
-  $('files').onchange = function (e) {
-    const files = Array.from(e.target.files || []);
-    const prev = $('files-preview');
-    prev.innerHTML = '';
-    const errors = [];
+  const filesEl = $('files');
+  if (filesEl) {
+    filesEl.onchange = function (e) {
+      const files = Array.from(e.target.files || []);
+      const prev = $('files-preview');
+      if (!prev) return;
+      prev.innerHTML = '';
+      const errors = [];
 
-    if (files.length > MAX_FILES) {
-      errors.push('Не более ' + MAX_FILES + ' файлов');
-    }
+      if (files.length > MAX_FILES) {
+        errors.push('Не более ' + MAX_FILES + ' файлов');
+      }
 
-    files.forEach(function (f) {
-      if (f.size > MAX_FILE_SIZE) {
-        errors.push('Файл «' + f.name + '» больше 50 МБ');
+      files.forEach(function (f) {
+        if (f.size > MAX_FILE_SIZE) {
+          errors.push('Файл «' + f.name + '» больше 50 МБ');
+          return;
+        }
+        const d = document.createElement('div');
+        d.className = 'file-item';
+        d.textContent = (f.type.indexOf('video') === 0 ? '🎥 ' : '🖼 ') + f.name
+          + ' (' + (f.size / 1024 / 1024).toFixed(1) + ' МБ)';
+        prev.appendChild(d);
+      });
+
+      if (errors.length) {
+        prev.innerHTML = errors.map(function (x) { return '<div class="err">❌ ' + esc(x) + '</div>'; }).join('');
+        e.target.value = '';
+      }
+      updateCharCounter();
+    };
+  }
+
+  const submitBtn = $('submit-btn');
+  if (submitBtn) {
+    submitBtn.onclick = async function () {
+      const btn = $('submit-btn');
+      const res = $('submit-result');
+      if (!res) return;
+      res.className = 'result';
+      res.textContent = '';
+
+      const text = ($('text') ? $('text').value : '').trim();
+      const files = Array.from(($('files') ? $('files').files : []) || []);
+      if (!text && files.length === 0) {
+        res.className = 'result err';
+        res.textContent = '❌ Добавь текст или медиа';
         return;
       }
-      const d = document.createElement('div');
-      d.className = 'file-item';
-      d.textContent = (f.type.indexOf('video') === 0 ? '🎥 ' : '🖼 ') + f.name
-        + ' (' + (f.size / 1024 / 1024).toFixed(1) + ' МБ)';
-      prev.appendChild(d);
-    });
 
-    if (errors.length) {
-      prev.innerHTML = errors.map(function (x) { return '<div class="err">❌ ' + esc(x) + '</div>'; }).join('');
-      e.target.value = '';
-    }
-    updateCharCounter();
-  };
-
-  $('submit-btn').onclick = async function () {
-    const btn = $('submit-btn');
-    const res = $('submit-result');
-    res.className = 'result';
-    res.textContent = '';
-
-    const text = $('text').value.trim();
-    const files = Array.from($('files').files || []);
-    if (!text && files.length === 0) {
-      res.className = 'result err';
-      res.textContent = '❌ Добавь текст или медиа';
-      return;
-    }
-
-    if (text.length > MAX_TEXT_LEN) {
-      res.className = 'result err';
-      res.textContent = '❌ Текст превышает 32 768 символов.';
-      return;
-    }
-
-    btn.disabled = true;
-    showProgress('Подготовка...');
-    try {
-      const media = await uploadMedia(files);
-      updateProgressLabel('Отправка на сервер (до 30 секунд)...');
-
-      const custom = $('geo-custom').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-      const submit = await api('/mini/submit', 'POST', {
-        text: text,
-        categories: Array.from(state.categories),
-        countries: Array.from(state.countries),
-        countries_custom: custom,
-        cities: [],
-        media: media,
-        author_mode: state.mode
-      });
-
-      if (!submit.ok) {
-         if (submit.error === 'too_long_text') throw new Error('Текст не может превышать 32 768 символов.');
-         if (submit.error === 'timeout') throw new Error('Сервер не ответил вовремя. Возможно, пост ушел на проверку, проверь чат с ботом.');
-         throw new Error(submit.detail || submit.error || 'Ошибка сервера');
+      if (text.length > MAX_TEXT_LEN) {
+        res.className = 'result err';
+        res.textContent = '❌ Текст превышает 32 768 символов.';
+        return;
       }
 
-      finishProgress(true);
-      res.className = 'result ok';
-      res.textContent = '✅ Пост обработан! Проверь чат с ботом (там должна быть отбивка).';
-      clearForm();
-    } catch (e) {
-      finishProgress(false);
-      res.className = 'result err';
-      res.textContent = '❌ ' + e.message;
-    } finally {
-      btn.disabled = false;
-    }
-  };
+      btn.disabled = true;
+      showProgress('Подготовка...');
+      try {
+        const media = await uploadMedia(files);
+        updateProgressLabel('Отправка на сервер (до 30 секунд)...');
 
-  $('show-sched-btn').onclick = function() {
-    $('sched-inputs').classList.toggle('hidden');
-  };
+        const custom = ($('geo-custom') ? $('geo-custom').value : '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+        const submit = await api('/mini/submit', 'POST', {
+          text: text,
+          categories: Array.from(state.categories),
+          countries: Array.from(state.countries),
+          countries_custom: custom,
+          cities: [],
+          media: media,
+          author_mode: state.mode
+        });
 
-  $('admin-sched-confirm').onclick = async function() {
-    const btn = $('admin-sched-confirm');
-    const res = $('submit-result');
-    const dtVal = $('admin-sched-dt').value;
+        if (!submit.ok) {
+          if (submit.error === 'too_long_text') throw new Error('Текст не может превышать 32 768 символов.');
+          if (submit.error === 'timeout') throw new Error('Сервер не ответил вовремя. Возможно, пост ушёл на проверку — проверь чат с ботом.');
+          throw new Error(submit.detail || submit.error || 'Ошибка сервера');
+        }
 
-    if (!dtVal) return tg.showAlert('Выберите дату и время');
-    const ts = new Date(dtVal).getTime() / 1000;
-    if (ts <= Date.now()/1000) return tg.showAlert('Время должно быть в будущем');
+        finishProgress(true);
+        res.className = 'result ok';
+        res.textContent = '✅ Пост обработан! Проверь чат с ботом (там должна быть отбивка).';
+        clearForm();
+      } catch (e) {
+        finishProgress(false);
+        res.className = 'result err';
+        res.textContent = '❌ ' + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
 
-    const text = $('text').value.trim();
-    const files = Array.from($('files').files || []);
-    if (!text && files.length === 0) {
-      res.className = 'result err';
-      res.textContent = '❌ Добавь текст или медиа для отложки';
-      return;
-    }
+  const showSchedBtn = $('show-sched-btn');
+  if (showSchedBtn) {
+    showSchedBtn.onclick = function () {
+      const inputs = $('sched-inputs');
+      if (inputs) inputs.classList.toggle('hidden');
+    };
+  }
 
-    btn.disabled = true;
-    showProgress('Подготовка отложки...');
-    try {
-      const media = await uploadMedia(files);
-      updateProgressLabel('Сохраняю отложку...');
-      const custom = $('geo-custom').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-      const submit = await api('/mini/admin/schedule/create', 'POST', {
-        text: text,
-        categories: Array.from(state.categories),
-        countries: Array.from(state.countries),
-        countries_custom: custom,
-        cities: [],
-        media: media,
-        publish_at: ts
-      });
+  const adminSchedConfirm = $('admin-sched-confirm');
+  if (adminSchedConfirm) {
+    adminSchedConfirm.onclick = async function () {
+      const btn = $('admin-sched-confirm');
+      const res = $('submit-result');
+      if (!res) return;
+      const dtEl = $('admin-sched-dt');
+      const dtVal = dtEl ? dtEl.value : '';
 
-      if (!submit.ok) throw new Error(submit.detail || submit.error || 'Ошибка сервера');
+      if (!dtVal) { showAlert('Выберите дату и время'); return; }
+      const ts = new Date(dtVal).getTime() / 1000;
+      if (ts <= Date.now() / 1000) { showAlert('Время должно быть в будущем'); return; }
 
-      finishProgress(true);
-      res.className = 'result ok';
-      res.textContent = '✅ Пост успешно отложен!';
-      clearForm();
-      $('sched-inputs').classList.add('hidden');
-    } catch (e) {
-      finishProgress(false);
-      res.className = 'result err';
-      res.textContent = '❌ ' + e.message;
-    } finally {
-      btn.disabled = false;
-    }
-  };
+      const text = ($('text') ? $('text').value : '').trim();
+      const files = Array.from(($('files') ? $('files').files : []) || []);
+      if (!text && files.length === 0) {
+        res.className = 'result err';
+        res.textContent = '❌ Добавь текст или медиа для отложки';
+        return;
+      }
+
+      btn.disabled = true;
+      showProgress('Подготовка отложки...');
+      try {
+        const media = await uploadMedia(files);
+        updateProgressLabel('Сохраняю отложку...');
+        const custom = ($('geo-custom') ? $('geo-custom').value : '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+        const submit = await api('/mini/admin/schedule/create', 'POST', {
+          text: text,
+          categories: Array.from(state.categories),
+          countries: Array.from(state.countries),
+          countries_custom: custom,
+          cities: [],
+          media: media,
+          publish_at: ts
+        });
+
+        if (!submit.ok) throw new Error(submit.detail || submit.error || 'Ошибка сервера');
+
+        finishProgress(true);
+        res.className = 'result ok';
+        res.textContent = '✅ Пост успешно отложен!';
+        clearForm();
+        const inputs = $('sched-inputs');
+        if (inputs) inputs.classList.add('hidden');
+      } catch (e) {
+        finishProgress(false);
+        res.className = 'result err';
+        res.textContent = '❌ ' + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
 }
 
 function clearForm() {
-  $('text').value = '';
-  $('files').value = '';
-  $('files-preview').innerHTML = '';
-  $('geo-custom').value = '';
-  $('admin-sched-dt').value = '';
+  if ($('text')) $('text').value = '';
+  if ($('files')) $('files').value = '';
+  if ($('files-preview')) $('files-preview').innerHTML = '';
+  if ($('geo-custom')) $('geo-custom').value = '';
+  if ($('admin-sched-dt')) $('admin-sched-dt').value = '';
   state.categories.clear();
   state.countries.clear();
   renderCatalogs();
@@ -521,12 +624,15 @@ function bindTabs() {
     };
   });
 
-  $('mod-refresh').onclick = loadModeration;
-  $('sched-refresh').onclick = loadSchedule;
+  const modRefresh = $('mod-refresh');
+  if (modRefresh) modRefresh.onclick = loadModeration;
+  const schedRefresh = $('sched-refresh');
+  if (schedRefresh) schedRefresh.onclick = loadSchedule;
 }
 
 async function loadModeration() {
   const el = $('mod-list');
+  if (!el) return;
   el.innerHTML = '<div class="spinner small"></div>';
   try {
     const data = await api('/mini/admin/moderation/list?page=0');
@@ -580,9 +686,9 @@ async function loadModeration() {
         cancelBtn.style.color = 'var(--text)';
 
         saveBtn.onclick = function () {
-          if (!input.value) return tg.showAlert('Выберите дату и время');
+          if (!input.value) { showAlert('Выберите дату и время'); return; }
           const ts = new Date(input.value).getTime() / 1000;
-          if (ts <= Date.now() / 1000) return tg.showAlert('Время должно быть в будущем');
+          if (ts <= Date.now() / 1000) { showAlert('Время должно быть в будущем'); return; }
           modAction(saveBtn, it.id, 'schedule', ts);
         };
         cancelBtn.onclick = function () { schedBox.remove(); };
@@ -602,6 +708,7 @@ async function loadModeration() {
 
 async function loadSchedule() {
   const el = $('sched-list');
+  if (!el) return;
   el.innerHTML = '<div class="spinner small"></div>';
   try {
     const data = await api('/mini/admin/schedule/list');
@@ -686,10 +793,10 @@ async function modAction(btn, id, action, publishAt) {
       const errMsg = r.detail ? r.error + ': ' + r.detail : (r.error || 'Неизвестная ошибка');
       throw new Error(errMsg);
     }
-    tg.showAlert('Готово');
+    showAlert('Готово');
     await loadModeration();
   } catch (e) {
-    tg.showAlert('Ошибка: ' + e.message);
+    showAlert('Ошибка: ' + e.message);
   } finally {
     setBtnLoading(btn, false);
   }
@@ -707,10 +814,10 @@ async function schedAction(btn, key, action, newText) {
       const errMsg = r.detail ? r.error + ': ' + r.detail : (r.error || 'Неизвестная ошибка');
       throw new Error(errMsg);
     }
-    tg.showAlert('Готово');
+    showAlert('Готово');
     await loadSchedule();
   } catch (e) {
-    tg.showAlert('Ошибка: ' + e.message);
+    showAlert('Ошибка: ' + e.message);
   } finally {
     setBtnLoading(btn, false);
   }
@@ -718,6 +825,7 @@ async function schedAction(btn, key, action, newText) {
 
 async function loadStats() {
   const el = $('stats-content');
+  if (!el) return;
   el.innerHTML = '<div class="spinner small"></div>';
 
   document.querySelectorAll('.period-btn').forEach(function (b) {
@@ -759,56 +867,61 @@ async function loadStats() {
   }
 }
 
+async function loadSettings() {
+  const el = $('settings-content');
+  if (!el) return;
+  el.innerHTML = '<div class="spinner small"></div>';
+  try {
+    const data = await api('/mini/admin/settings/get');
+    if (!data.ok) throw new Error(data.detail || data.error);
+
+    const enabled = data.crosspost_enabled;
+    const btnClass = enabled ? 'btn-reject' : 'btn-publish';
+    const btnText = enabled ? '🔴 Выключить кросспостинг' : '🟢 Включить кросспостинг';
+
+    el.innerHTML =
+      '<div class="mod-card" style="margin-top: 16px;">' +
+        '<div class="mod-head"><strong>Кросспостинг в MAX</strong></div>' +
+        '<div class="mod-text" style="font-size: 15px;">' +
+          'Текущий статус: <b>' + (enabled ? 'Включен ✅' : 'Выключен ❌') + '</b><br>' +
+          '<span style="font-size: 13px; opacity: 0.7;">Если выключить, посты будут публиковаться только в Telegram и не будут уходить в MAX.</span>' +
+        '</div>' +
+        '<div class="mod-actions">' +
+          '<button id="toggle-crosspost-btn" class="' + btnClass + '">' + btnText + '</button>' +
+        '</div>' +
+      '</div>';
+
+    const tgl = $('toggle-crosspost-btn');
+    if (tgl) {
+      tgl.onclick = async function () {
+        this.disabled = true;
+        this.textContent = '⏳...';
+        try {
+          const r = await api('/mini/admin/settings/toggle', 'POST');
+          if (!r.ok) throw new Error(r.detail || r.error);
+          await loadSettings();
+        } catch (e) {
+          showAlert('Ошибка: ' + e.message);
+          this.disabled = false;
+        }
+      };
+    }
+  } catch (e) {
+    el.innerHTML = '<p class="err">Ошибка: ' + esc(e.message) + '</p>';
+  }
+}
+
 window.addEventListener('unhandledrejection', function (e) {
   try { console.error('Unhandled rejection:', e.reason); } catch (_) {}
   try {
     const msg = e.reason && e.reason.message ? e.reason.message : String(e.reason || 'неизвестно');
-    tg.showAlert('Ошибка: ' + msg);
+    showAlert('Ошибка: ' + msg);
   } catch (_) {}
 });
 window.addEventListener('error', function (e) {
   try { console.error('Window error:', e.message); } catch (_) {}
 });
 
-async function loadSettings() {
-  const el = $('settings-content');
-  el.innerHTML = '<div class="spinner small"></div>';
-  try {
-    const data = await api('/mini/admin/settings/get');
-    if (!data.ok) throw new Error(data.detail || data.error);
-    
-    const enabled = data.crosspost_enabled;
-    const btnClass = enabled ? 'btn-reject' : 'btn-publish';
-    const btnText = enabled ? '🔴 Выключить кросспостинг' : '🟢 Включить кросспостинг';
-    
-    el.innerHTML = `
-      <div class="mod-card" style="margin-top: 16px;">
-        <div class="mod-head"><strong>Кросспостинг в MAX</strong></div>
-        <div class="mod-text" style="font-size: 15px;">
-          Текущий статус: <b>${enabled ? 'Включен ✅' : 'Выключен ❌'}</b><br>
-          <span style="font-size: 13px; opacity: 0.7;">Если выключить, посты будут публиковаться только в Telegram и не будут уходить в MAX.</span>
-        </div>
-        <div class="mod-actions">
-          <button id="toggle-crosspost-btn" class="${btnClass}">${btnText}</button>
-        </div>
-      </div>
-    `;
-    
-    $('toggle-crosspost-btn').onclick = async function() {
-      this.disabled = true;
-      this.textContent = '⏳...';
-      try {
-        const r = await api('/mini/admin/settings/toggle', 'POST');
-        if (!r.ok) throw new Error(r.detail || r.error);
-        await loadSettings();
-      } catch (e) {
-        tg.showAlert('Ошибка: ' + e.message);
-        this.disabled = false;
-      }
-    };
-  } catch (e) {
-    el.innerHTML = '<p class="err">Ошибка: ' + esc(e.message) + '</p>';
-  }
-}
-
+// ===== Инициализация =====
+initTheme();
 window.addEventListener('load', boot);
