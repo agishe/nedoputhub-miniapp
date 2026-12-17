@@ -4,18 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Недопутешественники</title>
-  <!-- MAX WebApp SDK загружаем первым, он критичен для MAX -->
-  <script src="https://st.max.ru/js/max-web-app.js"></script>
-
-  <!-- Telegram SDK грузим асинхронно и ТОЛЬКО если это не MAX, чтобы избежать таймаута в MAX -->
+  <!-- Загружаем нужный SDK синхронно до app.js: Telegram или MAX -->
   <script>
     (function() {
-      var isMax = typeof window.WebApp !== 'undefined';
-      if (!isMax) {
-        var s = document.createElement('script');
-        s.src = 'https://nedoput.dpdns.org/tg-web-app.js';
-        s.async = true;
-        document.head.appendChild(s);
+      var isTG = !!(
+        window.TelegramWebviewProxy ||
+        (location.hash && location.hash.indexOf('tgWebApp') !== -1) ||
+        (location.search && location.search.indexOf('tgWebApp') !== -1)
+      );
+      if (isTG) {
+        document.write('<script src="https://nedoput.dpdns.org/tg-web-app.js"><\/script>');
+      } else {
+        document.write('<script src="https://st.max.ru/js/max-web-app.js"><\/script>');
       }
     })();
   </script>
