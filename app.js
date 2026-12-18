@@ -96,7 +96,8 @@ const state = {
   categories: new Set(),
   countries: new Set(),
   catalogs: { categories: [], countries: [] },
-  statsDays: 7
+  statsDays: 7,
+  files: []
 };
 
 const FAQ_DATA = [
@@ -391,11 +392,9 @@ function updateDynamicHint(hasFiles) {
 
 function updateCharCounter() {
   const textEl = $('text');
-  const filesEl = $('files');
-  if (!textEl || !filesEl) return;
+  if (!textEl) return;
   const text = textEl.value;
-  const files = filesEl.files;
-  const hasFiles = files && files.length > 0;
+  const hasFiles = state.files.length > 0;
   const len = text.length;
   const counter = $('char-counter');
   const btn = $('submit-btn');
@@ -418,6 +417,47 @@ function updateCharCounter() {
       res.className = 'result';
     }
   }
+}
+
+function renderFilesPreview(errors) {
+  const prev = $('files-preview');
+  if (!prev) return;
+  prev.innerHTML = '';
+
+  if (errors && errors.length) {
+    errors.forEach(function (x) {
+      const ed = document.createElement('div');
+      ed.className = 'err';
+      ed.textContent = '❌ ' + x;
+      prev.appendChild(ed);
+    });
+  }
+
+  state.files.forEach(function (f, idx) {
+    const d = document.createElement('div');
+    d.className = 'file-item';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'file-name';
+    const icon = f.type.indexOf('video') === 0 ? '🎥 ' : '🖼 ';
+    const sizeStr = (f.size / 1024 / 1024).toFixed(1);
+    nameSpan.textContent = icon + f.name + ' (' + sizeStr + ' МБ)';
+
+    const rmBtn = document.createElement('button');
+    rmBtn.type = 'button';
+    rmBtn.className = 'file-remove';
+    rmBtn.setAttribute('aria-label', 'Удалить файл');
+    rmBtn.textContent = '✕';
+    rmBtn.onclick = function () {
+      state.files.splice(idx, 1);
+      renderFilesPreview();
+      updateCharCounter();
+    };
+
+    d.appendChild(nameSpan);
+    d.appendChild(rmBtn);
+    prev.appendChild(d);
+  });
 }
 
 function bindSubmitForm() {
@@ -444,32 +484,28 @@ function bindSubmitForm() {
   const filesEl = $('files');
   if (filesEl) {
     filesEl.onchange = function (e) {
-      const files = Array.from(e.target.files || []);
-      const prev = $('files-preview');
-      if (!prev) return;
-      prev.innerHTML = '';
+      const picked = Array.from(e.target.files || []);
+      e.target.value = '';
       const errors = [];
 
-      if (files.length > MAX_FILES) {
-        errors.push('Не более ' + MAX_FILES + ' файлов');
-      }
-
-      files.forEach(function (f) {
+      picked.forEach(function (f) {
+        if (state.files.length >= MAX_FILES) {
+          if (errors.indexOf('Не более ' + MAX_FILES + ' файлов') === -1) {
+            errors.push('Не более ' + MAX_FILES + ' файлов');
+          }
+          return;
+        }
         if (f.size > MAX_FILE_SIZE) {
           errors.push('Файл «' + f.name + '» больше 50 МБ');
           return;
         }
-        const d = document.createElement('div');
-        d.className = 'file-item';
-        d.textContent = (f.type.indexOf('video') === 0 ? '🎥 ' : '🖼 ') + f.name
-          + ' (' + (f.size / 1024 / 1024).toFixed(1) + ' МБ)';
-        prev.appendChild(d);
+        const dup = state.files.some(function (x) {
+          return x.name === f.name && x.size === f.size && x.lastModified === f.lastModified;
+        });
+        if (!dup) state.files.push(f);
       });
 
-      if (errors.length) {
-        prev.innerHTML = errors.map(function (x) { return '<div class="err">❌ ' + esc(x) + '</div>'; }).join('');
-        e.target.value = '';
-      }
+      renderFilesPreview(errors);
       updateCharCounter();
     };
   }
@@ -484,7 +520,7 @@ function bindSubmitForm() {
       res.textContent = '';
 
       const text = ($('text') ? $('text').value : '').trim();
-      const files = Array.from(($('files') ? $('files').files : []) || []);
+      const files = state.files.slice();
       if (!text && files.length === 0) {
         res.className = 'result err';
         res.textContent = '❌ Добавь текст или медиа';
@@ -556,7 +592,7 @@ function bindSubmitForm() {
       if (ts <= Date.now() / 1000) { showAlert('Время должно быть в будущем'); return; }
 
       const text = ($('text') ? $('text').value : '').trim();
-      const files = Array.from(($('files') ? $('files').files : []) || []);
+      const files = state.files.slice();
       if (!text && files.length === 0) {
         res.className = 'result err';
         res.textContent = '❌ Добавь текст или медиа для отложки';
@@ -601,7 +637,8 @@ function bindSubmitForm() {
 function clearForm() {
   if ($('text')) $('text').value = '';
   if ($('files')) $('files').value = '';
-  if ($('files-preview')) $('files-preview').innerHTML = '';
+  state.files = [];
+  renderFilesPreview();
   if ($('geo-custom')) $('geo-custom').value = '';
   if ($('admin-sched-dt')) $('admin-sched-dt').value = '';
   state.categories.clear();
