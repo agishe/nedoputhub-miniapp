@@ -255,6 +255,7 @@ async function uploadFile(file) {
   const fd = new FormData();
   fd.append('init_data', getInitData());
   fd.append('platform', platform);
+  fd.append('is_admin', (state.user && state.user.is_admin) ? 'true' : 'false');
   fd.append('file', file);
   const resp = await fetch(WORKER_URL + '/mini/upload', { method: 'POST', body: fd });
   return resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
@@ -266,7 +267,11 @@ async function uploadMedia(files) {
     updateProgressLabel('Загрузка файла ' + (i + 1) + ' из ' + files.length + '...');
     const up = await uploadFile(files[i]);
     if (!up.ok) throw new Error('upload: ' + (up.error || '?'));
-    media.push({ type: up.media_type, file_id: up.file_id });
+    if (platform === 'max' && up.token) {
+      media.push({ type: up.media_type, token: up.token });
+    } else {
+      media.push({ type: up.media_type, file_id: up.file_id });
+    }
   }
   return media;
 }
