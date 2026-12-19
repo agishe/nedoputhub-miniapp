@@ -247,8 +247,20 @@ async function api(path, method, body) {
     opts.headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(Object.assign({}, body || {}, { init_data: initData, platform: platform }));
   }
-  const resp = await fetch(url, opts);
-  return resp.json().catch(function () { return { ok: false, error: 'bad_json', detail: 'Ошибка чтения ответа сервера' }; });
+
+  const controller = new AbortController();
+  const timer = setTimeout(function () { controller.abort(); }, 25000);
+  try {
+    const resp = await fetch(url, Object.assign({}, opts, { signal: controller.signal }));
+    const json = await resp.json().catch(function () {
+      return { ok: false, error: 'bad_json', detail: 'Ошибка чтения ответа сервера' };
+    });
+    return json;
+  } catch (e) {
+    return { ok: false, error: 'fetch_failed', detail: String(e && e.message || e) };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function uploadFile(file) {
