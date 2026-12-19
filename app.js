@@ -249,15 +249,19 @@ async function api(path, method, body) {
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(function () { controller.abort(); }, 25000);
+  const timer = setTimeout(function () {
+    try { controller.abort('timeout 25s: ' + (method || 'GET') + ' ' + path); }
+    catch (_) { controller.abort(); }
+  }, 25000);
   try {
     const resp = await fetch(url, Object.assign({}, opts, { signal: controller.signal }));
     const json = await resp.json().catch(function () {
-      return { ok: false, error: 'bad_json', detail: 'Ошибка чтения ответа сервера' };
+      return { ok: false, error: 'bad_json', detail: 'Ошибка чтения ответа сервера: ' + (method || 'GET') + ' ' + path };
     });
     return json;
   } catch (e) {
-    return { ok: false, error: 'fetch_failed', detail: String(e && e.message || e) };
+    const msg = (e && (e.message || e.name)) ? (e.message || e.name) : String(e);
+    return { ok: false, error: 'fetch_failed', detail: (method || 'GET') + ' ' + path + ' | ' + msg };
   } finally {
     clearTimeout(timer);
   }
