@@ -1,4 +1,5 @@
 const WORKER_URL = 'https://nedoput.dpdns.org';
+const WORKER_URL_ALT = 'https://tg-proxy.nedoputhub.workers.dev';
 
 // ===== Определение платформы (TG / MAX) =====
 const tgApi  = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
@@ -236,9 +237,17 @@ function getInitData() {
   return (tg && typeof tg.initData === 'string') ? tg.initData : '';
 }
 
-async function api(path, method, body) {
-  const initData = getInitData();
-  let url = WORKER_URL + path;
+function _workerBases() {
+  if (platform === 'max') return [WORKER_URL_ALT, WORKER_URL];
+  return [WORKER_URL, WORKER_URL_ALT];
+}
+
+function _isNetworkError(res) {
+  return !!(res && res.ok === false && res.error === 'fetch_failed');
+}
+
+async function _apiOnce(base, path, method, body, initData) {
+  let url = base + path;
   const opts = { method: method || 'GET', headers: {} };
 
   if ((method || 'GET') === 'GET') {
@@ -267,14 +276,50 @@ async function api(path, method, body) {
   }
 }
 
+async function api(path, method, body) {
+  const initData = getInitData();
+  const bases = _workerBases();
+  const m = method || 'GET';
+
+  // /mini/submit — без fallback, чтобы не создать дубль поста при потере ответа
+  if (path === '/mini/submit') {
+    return await _apiOnce(bases[0], path, m, body, initData);
+  }
+
+  let last = null;
+  for (let i = 0; i < bases.length; i++) {
+    const res = await _apiOnce(bases[i], path, m, body, initData);
+    last = res;
+    if (!_isNetworkError(res)) return res;
+  }
+  return last;
+}
+
 async function uploadFile(file) {
-  const fd = new FormData();
-  fd.append('init_data', getInitData());
-  fd.append('platform', platform);
-  fd.append('is_admin', (state.user && state.user.is_admin) ? 'true' : 'false');
-  fd.append('file', file);
-  const resp = await fetch(WORKER_URL + '/mini/upload', { method: 'POST', body: fd });
-  return resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
+  const bases = _workerBases();
+  let last = { ok: false, error: 'fetch_failed', detail: 'upload: no base' };
+
+  for (let i = 0; i < bases.length; i++) {
+    const fd = new FormData();
+    fd.append('init_data', getInitData());
+    fd.append('platform', platform);
+    fd.append('is_admin', (state.user && state.user.is_admin) ? 'true' : 'false');
+    fd.append('file', file);
+    try {
+      const resp = await fetch(bases[i] + '/mini/upload', { method: 'POST', body: fd });
+      const json = await resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
+      if (_isNetworkError(json)) {
+        last = json;
+        continue;
+      }
+      return json;
+    } catch (e) {
+      const msg = (e && (e.message || e.name)) ? (e.message || e.name) : String(e);
+      last = { ok: false, error: 'fetch_failed', detail: 'upload | ' + msg };
+      continue;
+    }
+  }
+  return last;
 }
 
 async function uploadMedia(files) {
