@@ -364,11 +364,14 @@ async function boot() {
     renderCatalogs();
     renderFAQ();
 
+    show('tabs');
     if (state.user.is_admin) {
-      show('tabs');
+      document.querySelectorAll('.admin-only').forEach(function (el) {
+        el.classList.remove('hidden');
+      });
       show('admin-schedule-block');
-      bindTabs();
     }
+    bindTabs();
 
     bindSubmitForm();
     updateCharCounter();
@@ -442,6 +445,27 @@ function renderFAQ() {
     details.innerHTML = '<summary>' + esc(item.q) + '</summary><p>' + esc(item.a) + '</p>';
     el.appendChild(details);
   });
+}
+
+function renderChannels() {
+  const el = $('channels-content');
+  if (!el) return;
+
+  const isTg = (platform === 'tg');
+  const targetUrl = isTg
+    ? 'https://max.ru/channel_nedoputeshestvenniki'
+    : 'https://t.me/nedoputeshestvenniki';
+  const targetLabel = isTg ? '🅼 MAX-канал' : '✈️ Telegram-канал';
+  const targetText = isTg
+    ? 'Наш канал в MAX — там тоже публикуем посты. Присоединяйся:'
+    : 'Наш канал в Telegram — там тоже публикуем посты. Присоединяйся:';
+
+  el.innerHTML =
+    '<p style="margin-bottom:16px;font-size:15px;line-height:1.5;">' + targetText + '</p>' +
+    '<a href="' + targetUrl + '" target="_blank" rel="noopener" class="primary" ' +
+    'style="display:block;text-align:center;text-decoration:none;background:var(--button);' +
+    'color:var(--button-text);padding:14px;border-radius:10px;font-weight:600;font-size:16px;">' +
+    targetLabel + '</a>';
 }
 
 function updateDynamicHint(hasFiles) {
@@ -724,6 +748,7 @@ function bindTabs() {
       if (t.dataset.tab === 'schedule') loadSchedule();
       if (t.dataset.tab === 'stats') loadStats();
       if (t.dataset.tab === 'settings') loadSettings();
+      if (t.dataset.tab === 'channels') renderChannels();
     };
   });
 
