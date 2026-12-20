@@ -238,7 +238,6 @@ function getInitData() {
 }
 
 function _workerBases() {
-  if (platform === 'max') return [WORKER_URL_ALT, WORKER_URL];
   return [WORKER_URL, WORKER_URL_ALT];
 }
 
@@ -305,8 +304,17 @@ async function uploadFile(file) {
     fd.append('platform', platform);
     fd.append('is_admin', (state.user && state.user.is_admin) ? 'true' : 'false');
     fd.append('file', file);
+
+    const controller = new AbortController();
+    const timer = setTimeout(function () {
+      try { controller.abort('timeout 25s upload'); } catch (_) { controller.abort(); }
+    }, 25000);
     try {
-      const resp = await fetch(bases[i] + '/mini/upload', { method: 'POST', body: fd });
+      const resp = await fetch(bases[i] + '/mini/upload', {
+        method: 'POST',
+        body: fd,
+        signal: controller.signal
+      });
       const json = await resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
       if (_isNetworkError(json)) {
         last = json;
@@ -315,8 +323,10 @@ async function uploadFile(file) {
       return json;
     } catch (e) {
       const msg = (e && (e.message || e.name)) ? (e.message || e.name) : String(e);
-      last = { ok: false, error: 'fetch_failed', detail: 'upload | ' + msg };
+      last = { ok: false, error: 'fetch_failed', detail: 'upload ' + bases[i] + ' | ' + msg };
       continue;
+    } finally {
+      clearTimeout(timer);
     }
   }
   return last;
