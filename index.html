@@ -54,12 +54,13 @@
       <button id="theme-toggle" class="theme-toggle hidden" aria-label="Переключить тему">🌙</button>
     </div>
 
-    <nav class="tabs hidden" id="tabs">
+    <nav class="tabs" id="tabs">
       <button class="tab active" data-tab="submit">📸 Предложить</button>
-      <button class="tab" data-tab="moderation">📝 Модерация</button>
-      <button class="tab" data-tab="schedule">⏰ Отложка</button>
-      <button class="tab" data-tab="stats">📊 Статистика</button>
-      <button class="tab" data-tab="settings">⚙️ Настройки</button>
+      <button class="tab admin-only hidden" data-tab="moderation">📝 Модерация</button>
+      <button class="tab admin-only hidden" data-tab="schedule">⏰ Отложка</button>
+      <button class="tab admin-only hidden" data-tab="stats">📊 Статистика</button>
+      <button class="tab admin-only hidden" data-tab="settings">⚙️ Настройки</button>
+      <button class="tab" data-tab="channels">🌍 Наши каналы</button>
       <button class="tab" data-tab="help">❓ Помощь</button>
     </nav>
 
@@ -160,7 +161,14 @@
       <h1>❓ Помощь</h1>
       <div id="faq-list" class="faq-list"></div>
     </section>
+
+    <section id="tab-channels" class="tab-pane hidden">
+      <h1>🌍 Наши каналы</h1>
+      <div id="channels-content"></div>
+    </section>
   </div>
+
+  <script src="app.js"></script>
 
   <script src="app.js"></script>
 </body>
