@@ -629,6 +629,7 @@ function bindSubmitForm() {
         const media = await uploadMedia(files);
         updateProgressLabel('Отправка на сервер (до 30 секунд)...');
 
+        const reqId = 'sub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
         const custom = ($('geo-custom') ? $('geo-custom').value : '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
         const submit = await api('/mini/submit', 'POST', {
           text: text,
@@ -637,7 +638,8 @@ function bindSubmitForm() {
           countries_custom: custom,
           cities: [],
           media: media,
-          author_mode: state.mode
+          author_mode: state.mode,
+          request_id: reqId
         });
 
         if (!submit.ok) {
