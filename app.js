@@ -326,7 +326,7 @@ async function uploadFile(file) {
 
   if (platform === 'max') {
     const mediaType = file.type.indexOf('video') === 0 ? 'video' : 'photo';
-    const CHUNK_RAW = 1800000;
+    const CHUNK_RAW = 900000;
     const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_RAW));
     const uploadId = 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
     let lastToken = null;
@@ -345,38 +345,50 @@ async function uploadFile(file) {
         reader.readAsDataURL(blob);
       });
 
-      const controller = new AbortController();
-      const timer = setTimeout(function () {
-        try { controller.abort('timeout 120s upload chunk'); } catch (_) { controller.abort(); }
-      }, 120000);
-      try {
-        const resp = await fetch(YANDEX_FUNC_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'miniapp_upload_max_chunk',
-            init_data: getInitData(),
-            platform: 'max',
-            media_type: mediaType,
-            upload_id: uploadId,
-            chunk_index: i,
-            total_chunks: totalChunks,
-            file_base64: b64
-          }),
-          signal: controller.signal
-        });
-        const outer = await resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
-        const json = outer && outer.body ? JSON.parse(outer.body) : outer;
-        if (!json || !json.ok) {
-          throw new Error('upload: ' + (json && (json.error || json.detail) || 'unknown'));
+      let chunkOk = false;
+      let lastErrMsg = '';
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(function () {
+          try { controller.abort('timeout 120s upload chunk'); } catch (_) { controller.abort(); }
+        }, 120000);
+        try {
+          const resp = await fetch(YANDEX_FUNC_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'miniapp_upload_max_chunk',
+              init_data: getInitData(),
+              platform: 'max',
+              media_type: mediaType,
+              upload_id: uploadId,
+              chunk_index: i,
+              total_chunks: totalChunks,
+              file_base64: b64
+            }),
+            signal: controller.signal
+          });
+          const outer = await resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
+          const json = outer && outer.body ? JSON.parse(outer.body) : outer;
+          if (!json || !json.ok) {
+            throw new Error('upload: ' + (json && (json.error || json.detail) || 'unknown'));
+          }
+          if (json.token) lastToken = json.token;
+          if (json.file_id) lastFileId = json.file_id;
+          chunkOk = true;
+          break;
+        } catch (e) {
+          const msg = (e && (e.message || e.name)) ? (e.message || e.name) : String(e);
+          lastErrMsg = msg;
+          if (attempt < 2) {
+            await new Promise(function (r) { setTimeout(r, 1500); });
+          }
+        } finally {
+          clearTimeout(timer);
         }
-        if (json.token) lastToken = json.token;
-        if (json.file_id) lastFileId = json.file_id;
-      } catch (e) {
-        const msg = (e && (e.message || e.name)) ? (e.message || e.name) : String(e);
-        return { ok: false, error: 'fetch_failed', detail: 'upload chunk ' + (i + 1) + '/' + totalChunks + ' | ' + msg };
-      } finally {
-        clearTimeout(timer);
+      }
+      if (!chunkOk) {
+        return { ok: false, error: 'fetch_failed', detail: 'upload chunk ' + (i + 1) + '/' + totalChunks + ' | ' + lastErrMsg };
       }
     }
 
