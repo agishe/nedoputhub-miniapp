@@ -298,38 +298,56 @@ async function uploadFile(file) {
   const bases = _workerBases();
   let last = { ok: false, error: 'fetch_failed', detail: 'upload: no base' };
 
-  for (let i = 0; i < bases.length; i++) {
-    const fd = new FormData();
-    fd.append('init_data', getInitData());
-    fd.append('platform', platform);
-    fd.append('is_admin', (state.user && state.user.is_admin) ? 'true' : 'false');
-    fd.append('file', file);
+  // Для MAX — JSON + base64 (обход блокировки multipart на T2)
+  if (platform === 'max') {
+    const mediaType = file.type.indexOf('video') === 0 ? 'video' : 'photo';
+    const base64 = await new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || '').split(',')[1] || ''); };
+      reader.onerror = function () { reject(new Error('file read failed')); };
+      reader.readAsDataURL(file);
+    });
 
-    const controller = new AbortController();
-    const timer = setTimeout(function () {
-      try { controller.abort('timeout 25s upload'); } catch (_) { controller.abort(); }
-    }, 25000);
-    try {
-      const resp = await fetch(bases[i] + '/mini/upload', {
-        method: 'POST',
-        body: fd,
-        signal: controller.signal
-      });
-      const json = await resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
-      if (_isNetworkError(json)) {
-        last = json;
+    for (let i = 0; i < bases.length; i++) {
+      const controller = new AbortController();
+      const timer = setTimeout(function () {
+        try { controller.abort('timeout 25s upload'); } catch (_) { controller.abort(); }
+      }, 25000);
+      try {
+        const resp = await fetch(bases[i] + '/mini/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            init_data: getInitData(),
+            platform: 'max',
+            is_admin: (state.user && state.user.is_admin) ? 'true' : 'false',
+            media_type: mediaType,
+            file_base64: base64
+          }),
+          signal: controller.signal
+        });
+        const json = await resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
+        if (_isNetworkError(json)) { last = json; continue; }
+        return json;
+      } catch (e) {
+        const msg = (e && (e.message || e.name)) ? (e.message || e.name) : String(e);
+        last = { ok: false, error: 'fetch_failed', detail: 'upload ' + bases[i] + ' | ' + msg };
         continue;
+      } finally {
+        clearTimeout(timer);
       }
-      return json;
-    } catch (e) {
-      const msg = (e && (e.message || e.name)) ? (e.message || e.name) : String(e);
-      last = { ok: false, error: 'fetch_failed', detail: 'upload ' + bases[i] + ' | ' + msg };
-      continue;
-    } finally {
-      clearTimeout(timer);
     }
+    return last;
   }
-  return last;
+
+  // Telegram — как раньше (multipart через Worker)
+  const fd = new FormData();
+  fd.append('init_data', getInitData());
+  fd.append('platform', platform);
+  fd.append('is_admin', (state.user && state.user.is_admin) ? 'true' : 'false');
+  fd.append('file', file);
+  const resp = await fetch(bases[0] + '/mini/upload', { method: 'POST', body: fd });
+  return resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
 }
 
 async function uploadMedia(files) {
