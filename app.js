@@ -295,6 +295,32 @@ async function api(path, method, body) {
   return last;
 }
 
+async function apiYandex(action, body) {
+  const controller = new AbortController();
+  const timer = setTimeout(function () {
+    try { controller.abort('timeout 25s: ' + action); } catch (_) { controller.abort(); }
+  }, 25000);
+  try {
+    const resp = await fetch(YANDEX_FUNC_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({}, body || {}, {
+        action: action,
+        init_data: getInitData(),
+        platform: 'max'
+      })),
+      signal: controller.signal
+    });
+    const outer = await resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
+    return outer && outer.body ? JSON.parse(outer.body) : outer;
+  } catch (e) {
+    const msg = (e && (e.message || e.name)) ? (e.message || e.name) : String(e);
+    return { ok: false, error: 'fetch_failed', detail: action + ' | ' + msg };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function uploadFile(file) {
   const bases = _workerBases();
 
@@ -675,7 +701,7 @@ function bindSubmitForm() {
 
         const reqId = 'sub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
         const custom = ($('geo-custom') ? $('geo-custom').value : '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-        const submit = await api('/mini/submit', 'POST', {
+        const submitBody = {
           text: text,
           categories: Array.from(state.categories),
           countries: Array.from(state.countries),
@@ -684,7 +710,10 @@ function bindSubmitForm() {
           media: media,
           author_mode: state.mode,
           request_id: reqId
-        });
+        };
+        const submit = (platform === 'max')
+          ? await apiYandex('miniapp_submit', submitBody)
+          : await api('/mini/submit', 'POST', submitBody);
 
         if (!submit.ok) {
           if (submit.error === 'too_long_text') throw new Error('Текст не может превышать 32 768 символов.');
