@@ -298,8 +298,8 @@ async function api(path, method, body) {
 async function apiYandex(action, body) {
   const controller = new AbortController();
   const timer = setTimeout(function () {
-    try { controller.abort('timeout 25s: ' + action); } catch (_) { controller.abort(); }
-  }, 25000);
+    try { controller.abort('timeout 180s: ' + action); } catch (_) { controller.abort(); }
+  }, 180000);
   try {
     const resp = await fetch(YANDEX_FUNC_URL, {
       method: 'POST',
