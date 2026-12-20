@@ -366,16 +366,6 @@ async function uploadFile(file) {
   return resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
 }
 
-  // Telegram — как раньше (multipart через Worker)
-  const fd = new FormData();
-  fd.append('init_data', getInitData());
-  fd.append('platform', platform);
-  fd.append('is_admin', (state.user && state.user.is_admin) ? 'true' : 'false');
-  fd.append('file', file);
-  const resp = await fetch(bases[0] + '/mini/upload', { method: 'POST', body: fd });
-  return resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
-}
-
 async function uploadMedia(files) {
   const media = [];
   for (let i = 0; i < files.length; i++) {
