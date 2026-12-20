@@ -1,5 +1,6 @@
 const WORKER_URL = 'https://nedoput.dpdns.org';
 const WORKER_URL_ALT = 'https://tg-proxy.nedoputhub.workers.dev';
+const YANDEX_FUNC_URL = 'https://functions.yandexcloud.net/d4eqst9hgrsh7kc7m2ui';
 
 // ===== Определение платформы (TG / MAX) =====
 const tgApi  = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
@@ -296,49 +297,74 @@ async function api(path, method, body) {
 
 async function uploadFile(file) {
   const bases = _workerBases();
-  let last = { ok: false, error: 'fetch_failed', detail: 'upload: no base' };
 
-  // Для MAX — JSON + base64 (обход блокировки multipart на T2)
   if (platform === 'max') {
     const mediaType = file.type.indexOf('video') === 0 ? 'video' : 'photo';
-    const base64 = await new Promise(function (resolve, reject) {
-      const reader = new FileReader();
-      reader.onload = function () { resolve(String(reader.result || '').split(',')[1] || ''); };
-      reader.onerror = function () { reject(new Error('file read failed')); };
-      reader.readAsDataURL(file);
-    });
+    const CHUNK_RAW = 1800000; // ~1.8 МБ сырых -> ~2.4 МБ base64 (лимит Yandex Function 3.5 МБ)
+    const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_RAW));
+    const uploadId = 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+    let lastToken = null;
 
-    for (let i = 0; i < bases.length; i++) {
+    for (let i = 0; i < totalChunks; i++) {
+      updateProgressLabel('Загрузка файла (часть ' + (i + 1) + '/' + totalChunks + ')...');
+      const start = i * CHUNK_RAW;
+      const end = Math.min(start + CHUNK_RAW, file.size);
+      const blob = file.slice(start, end);
+
+      const b64 = await new Promise(function (resolve, reject) {
+        const reader = new FileReader();
+        reader.onload = function () { resolve(String(reader.result || '').split(',')[1] || ''); };
+        reader.onerror = function () { reject(new Error('file read failed')); };
+        reader.readAsDataURL(blob);
+      });
+
       const controller = new AbortController();
       const timer = setTimeout(function () {
-        try { controller.abort('timeout 25s upload'); } catch (_) { controller.abort(); }
-      }, 25000);
+        try { controller.abort('timeout 60s upload chunk'); } catch (_) { controller.abort(); }
+      }, 60000);
       try {
-        const resp = await fetch(bases[i] + '/mini/upload', {
+        const resp = await fetch(YANDEX_FUNC_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            action: 'miniapp_upload_max_chunk',
             init_data: getInitData(),
             platform: 'max',
-            is_admin: (state.user && state.user.is_admin) ? 'true' : 'false',
             media_type: mediaType,
-            file_base64: base64
+            upload_id: uploadId,
+            chunk_index: i,
+            total_chunks: totalChunks,
+            file_base64: b64
           }),
           signal: controller.signal
         });
-        const json = await resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
-        if (_isNetworkError(json)) { last = json; continue; }
-        return json;
+        const outer = await resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
+        const json = outer && outer.body ? JSON.parse(outer.body) : outer;
+        if (!json || !json.ok) {
+          throw new Error('upload: ' + (json && (json.error || json.detail) || 'unknown'));
+        }
+        if (json.token) lastToken = json.token;
       } catch (e) {
         const msg = (e && (e.message || e.name)) ? (e.message || e.name) : String(e);
-        last = { ok: false, error: 'fetch_failed', detail: 'upload ' + bases[i] + ' | ' + msg };
-        continue;
+        return { ok: false, error: 'fetch_failed', detail: 'upload chunk ' + (i + 1) + '/' + totalChunks + ' | ' + msg };
       } finally {
         clearTimeout(timer);
       }
     }
-    return last;
+
+    if (!lastToken) return { ok: false, error: 'no_token' };
+    return { ok: true, token: lastToken, media_type: mediaType };
   }
+
+  // Telegram — как раньше (multipart через Worker)
+  const fd = new FormData();
+  fd.append('init_data', getInitData());
+  fd.append('platform', platform);
+  fd.append('is_admin', (state.user && state.user.is_admin) ? 'true' : 'false');
+  fd.append('file', file);
+  const resp = await fetch(bases[0] + '/mini/upload', { method: 'POST', body: fd });
+  return resp.json().catch(function () { return { ok: false, error: 'bad_json' }; });
+}
 
   // Telegram — как раньше (multipart через Worker)
   const fd = new FormData();
