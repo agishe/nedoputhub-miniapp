@@ -326,10 +326,11 @@ async function uploadFile(file) {
 
   if (platform === 'max') {
     const mediaType = file.type.indexOf('video') === 0 ? 'video' : 'photo';
-    const CHUNK_RAW = 1800000; // ~1.8 МБ сырых -> ~2.4 МБ base64 (лимит Yandex Function 3.5 МБ)
+    const CHUNK_RAW = 1800000;
     const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_RAW));
     const uploadId = 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
     let lastToken = null;
+    let lastFileId = null;
 
     for (let i = 0; i < totalChunks; i++) {
       updateProgressLabel('Загрузка файла (часть ' + (i + 1) + '/' + totalChunks + ')...');
@@ -370,6 +371,7 @@ async function uploadFile(file) {
           throw new Error('upload: ' + (json && (json.error || json.detail) || 'unknown'));
         }
         if (json.token) lastToken = json.token;
+        if (json.file_id) lastFileId = json.file_id;
       } catch (e) {
         const msg = (e && (e.message || e.name)) ? (e.message || e.name) : String(e);
         return { ok: false, error: 'fetch_failed', detail: 'upload chunk ' + (i + 1) + '/' + totalChunks + ' | ' + msg };
@@ -379,10 +381,9 @@ async function uploadFile(file) {
     }
 
     if (!lastToken) return { ok: false, error: 'no_token' };
-    return { ok: true, token: lastToken, media_type: mediaType };
+    return { ok: true, token: lastToken, file_id: lastFileId, media_type: mediaType };
   }
 
-  // Telegram — как раньше (multipart через Worker)
   const fd = new FormData();
   fd.append('init_data', getInitData());
   fd.append('platform', platform);
@@ -399,7 +400,11 @@ async function uploadMedia(files) {
     const up = await uploadFile(files[i]);
     if (!up.ok) throw new Error('upload: ' + (up.error || '?'));
     if (platform === 'max' && up.token) {
-      media.push({ type: up.media_type, token: up.token });
+      media.push({
+        type: up.media_type,
+        token: up.token,
+        file_id: up.file_id || null
+      });
     } else {
       media.push({ type: up.media_type, file_id: up.file_id });
     }
@@ -462,7 +467,8 @@ function showError(msg) {
 
 function renderUserBar() {
   const u = state.user;
-  const name = u.first_name || u.username || ('id' + u.id);
+  const full = [u.first_name || '', u.last_name || ''].join(' ').trim();
+  const name = full || u.username || ('id' + u.id);
   const el = $('user-bar');
   if (el) el.textContent = '👤 ' + name + (u.is_admin ? ' · админ' : '');
 }
@@ -1078,29 +1084,43 @@ async function loadSettings() {
     const data = await api('/mini/admin/settings/get');
     if (!data.ok) throw new Error(data.detail || data.error);
 
-    const enabled = data.crosspost_enabled;
-    const btnClass = enabled ? 'btn-reject' : 'btn-publish';
-    const btnText = enabled ? '🔴 Выключить кросспостинг' : '🟢 Включить кросспостинг';
+    const tgToMax = data.crosspost_enabled;
+    const maxToTg = data.crosspost_to_tg_enabled;
 
     el.innerHTML =
       '<div class="mod-card" style="margin-top: 16px;">' +
-        '<div class="mod-head"><strong>Кросспостинг в MAX</strong></div>' +
+        '<div class="mod-head"><strong>Кросспост TG → MAX</strong></div>' +
         '<div class="mod-text" style="font-size: 15px;">' +
-          'Текущий статус: <b>' + (enabled ? 'Включен ✅' : 'Выключен ❌') + '</b><br>' +
-          '<span style="font-size: 13px; opacity: 0.7;">Если выключить, посты будут публиковаться только в Telegram и не будут уходить в MAX.</span>' +
+          'Текущий статус: <b>' + (tgToMax ? 'Включён ✅' : 'Выключен ❌') + '</b><br>' +
+          '<span style="font-size: 13px; opacity: 0.7;">Посты из Telegram-канала дублируются в MAX.</span>' +
         '</div>' +
         '<div class="mod-actions">' +
-          '<button id="toggle-crosspost-btn" class="' + btnClass + '">' + btnText + '</button>' +
+          '<button id="toggle-tg-to-max" class="' + (tgToMax ? 'btn-reject' : 'btn-publish') + '">' +
+            (tgToMax ? '🔴 Выключить' : '🟢 Включить') +
+          '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="mod-card" style="margin-top: 16px;">' +
+        '<div class="mod-head"><strong>Кросспост MAX → TG</strong></div>' +
+        '<div class="mod-text" style="font-size: 15px;">' +
+          'Текущий статус: <b>' + (maxToTg ? 'Включён ✅' : 'Выключен ❌') + '</b><br>' +
+          '<span style="font-size: 13px; opacity: 0.7;">Посты, опубликованные в MAX-канале, дублируются в Telegram.</span>' +
+        '</div>' +
+        '<div class="mod-actions">' +
+          '<button id="toggle-max-to-tg" class="' + (maxToTg ? 'btn-reject' : 'btn-publish') + '">' +
+            (maxToTg ? '🔴 Выключить' : '🟢 Включить') +
+          '</button>' +
         '</div>' +
       '</div>';
 
-    const tgl = $('toggle-crosspost-btn');
-    if (tgl) {
-      tgl.onclick = async function () {
+    const bindToggle = function (btnId, which) {
+      const btn = $(btnId);
+      if (!btn) return;
+      btn.onclick = async function () {
         this.disabled = true;
         this.textContent = '⏳...';
         try {
-          const r = await api('/mini/admin/settings/toggle', 'POST');
+          const r = await api('/mini/admin/settings/toggle', 'POST', { which: which });
           if (!r.ok) throw new Error(r.detail || r.error);
           await loadSettings();
         } catch (e) {
@@ -1108,7 +1128,9 @@ async function loadSettings() {
           this.disabled = false;
         }
       };
-    }
+    };
+    bindToggle('toggle-tg-to-max', 'tg_to_max');
+    bindToggle('toggle-max-to-tg', 'max_to_tg');
   } catch (e) {
     el.innerHTML = '<p class="err">Ошибка: ' + esc(e.message) + '</p>';
   }
