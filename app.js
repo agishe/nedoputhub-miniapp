@@ -347,8 +347,8 @@ async function uploadFile(file) {
 
       const controller = new AbortController();
       const timer = setTimeout(function () {
-        try { controller.abort('timeout 60s upload chunk'); } catch (_) { controller.abort(); }
-      }, 60000);
+        try { controller.abort('timeout 120s upload chunk'); } catch (_) { controller.abort(); }
+      }, 120000);
       try {
         const resp = await fetch(YANDEX_FUNC_URL, {
           method: 'POST',
@@ -398,7 +398,7 @@ async function uploadMedia(files) {
   for (let i = 0; i < files.length; i++) {
     updateProgressLabel('Загрузка файла ' + (i + 1) + ' из ' + files.length + '...');
     const up = await uploadFile(files[i]);
-    if (!up.ok) throw new Error('upload: ' + (up.error || '?'));
+    if (!up.ok) throw new Error('upload: ' + (up.error || '?') + (up.detail ? ' — ' +
     if (platform === 'max' && up.token) {
       media.push({
         type: up.media_type,
