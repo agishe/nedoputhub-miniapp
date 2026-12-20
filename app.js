@@ -398,7 +398,7 @@ async function uploadMedia(files) {
   for (let i = 0; i < files.length; i++) {
     updateProgressLabel('Загрузка файла ' + (i + 1) + ' из ' + files.length + '...');
     const up = await uploadFile(files[i]);
-    if (!up.ok) throw new Error('upload: ' + (up.error || '?') + (up.detail ? ' — ' +
+    if (!up.ok) throw new Error('upload: ' + (up.error || '?') + (up.detail ? ' — ' + up.detail : ''));
     if (platform === 'max' && up.token) {
       media.push({
         type: up.media_type,
