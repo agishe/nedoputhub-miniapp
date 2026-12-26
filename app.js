@@ -276,13 +276,47 @@ async function _apiOnce(base, path, method, body, initData) {
   }
 }
 
+const YANDEX_ACTION_MAP = {
+  '/mini/auth': 'miniapp_auth',
+  '/mini/menu': 'miniapp_menu',
+  '/mini/submit': 'miniapp_submit',
+  '/mini/admin/moderation/list': 'miniapp_admin_moderation_list',
+  '/mini/admin/moderation/action': 'miniapp_admin_moderation_action',
+  '/mini/admin/schedule/list': 'miniapp_admin_schedule_list',
+  '/mini/admin/schedule/action': 'miniapp_admin_schedule_action',
+  '/mini/admin/schedule/create': 'miniapp_admin_schedule_create',
+  '/mini/admin/stats': 'miniapp_admin_stats',
+  '/mini/admin/settings/get': 'miniapp_admin_settings_get',
+  '/mini/admin/settings/toggle': 'miniapp_admin_settings_toggle'
+};
+
 async function api(path, method, body) {
+  const m = (method || 'GET').toUpperCase();
+  let cleanPath = path;
+  let qs = null;
+  const qi = path.indexOf('?');
+  if (qi !== -1) {
+    cleanPath = path.slice(0, qi);
+    qs = {};
+    new URLSearchParams(path.slice(qi + 1)).forEach(function (v, k) { qs[k] = v; });
+  }
+
+  // MAX: всё идёт напрямую в Yandex Function
+  if (platform === 'max') {
+    const action = YANDEX_ACTION_MAP[cleanPath];
+    if (action) {
+      const payload = Object.assign({}, body || {}, qs || {});
+      if (payload.page !== undefined) payload.page = parseInt(payload.page, 10) || 0;
+      if (payload.days !== undefined) payload.days = parseInt(payload.days, 10) || 7;
+      return await apiYandex(action, payload);
+    }
+  }
+
+  // TG (и fallback): через Cloudflare Worker
   const initData = getInitData();
   const bases = _workerBases();
-  const m = method || 'GET';
 
-  // /mini/submit — без fallback, чтобы не создать дубль поста при потере ответа
-  if (path === '/mini/submit') {
+  if (cleanPath === '/mini/submit') {
     return await _apiOnce(bases[0], path, m, body, initData);
   }
 
