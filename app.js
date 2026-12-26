@@ -467,6 +467,46 @@ async function uploadMedia(files) {
 
 // ===== Boot =====
 async function boot() {
+  // ===== ВРЕМЕННАЯ ДИАГНОСТИКА: показать состояние WebApp API на экране =====
+  try {
+    const loadingDiv = document.querySelector('#loading div[style*="text-align:center"]');
+    if (loadingDiv) {
+      const hasWA = !!window.WebApp;
+      let waKeys = 'none';
+      let waInitType = 'n/a';
+      let waInitLen = 'n/a';
+      if (hasWA) {
+        try {
+          waKeys = Object.keys(window.WebApp).slice(0, 8).join(',');
+          waInitType = typeof window.WebApp.initData;
+          waInitLen = (window.WebApp.initData && window.WebApp.initData.length) || 0;
+        } catch (e) { waKeys = 'err:' + e.message; }
+      }
+      const hasTGapi = !!(window.Telegram && window.Telegram.WebApp);
+      let tgInitType = 'n/a';
+      let tgInitLen = 'n/a';
+      if (hasTGapi) {
+        try {
+          tgInitType = typeof window.Telegram.WebApp.initData;
+          tgInitLen = (window.Telegram.WebApp.initData && window.Telegram.WebApp.initData.length) || 0;
+        } catch (e) {}
+      }
+      loadingDiv.innerHTML =
+        '<div style="font-size:11px;text-align:left;word-break:break-all;padding:8px;background:#fffbe6;border:1px solid #f0c36d;border-radius:6px;">' +
+        '<b>DIAG:</b><br>' +
+        'platform=<b>' + platform + '</b><br>' +
+        'hasWebApp=' + hasWA + '<br>' +
+        'WA.initData: type=' + waInitType + ', len=' + waInitLen + '<br>' +
+        'WA.keys=[' + waKeys + ']<br>' +
+        'hasTGapi=' + hasTGapi + '<br>' +
+        'TG.initData: type=' + tgInitType + ', len=' + tgInitLen + '<br>' +
+        'ua=' + (navigator.userAgent || '').slice(0, 120) +
+        '</div>';
+      loadingDiv.style.cssText = 'text-align:center;color:var(--hint);padding:0 16px;';
+    }
+  } catch (e) {}
+  // ===== КОНЕЦ ДИАГНОСТИКИ =====
+
   if (!tg) {
     showError('Не удалось загрузить WebApp API. Откройте Mini App из Telegram или MAX.');
     return;
