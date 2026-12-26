@@ -29,7 +29,14 @@ if (hasTgInitData) {
   tg = null;
 }
 
-console.log('[app] platform =', platform, 'tg =', !!tg, 'tgInit=', hasTgInitData, 'maxInit=', hasMaxInitData);
+console.log('[app] platform =', platform,
+  'tg=', !!tg,
+  'tgInit=', hasTgInitData,
+  'maxInit=', hasMaxInitData,
+  'maxApi?', !!maxApi,
+  'maxInitType=', maxApi ? typeof maxApi.initData : 'n/a',
+  'maxInitLen=', maxApi && typeof maxApi.initData === 'string' ? maxApi.initData.length : 0,
+  'tgInitType=', tgApi ? typeof tgApi.initData : 'n/a');
 
 // ===== Тема (только для MAX и браузера; в Telegram нативно) =====
 const THEME_KEY = 'nedoput_theme'; // 'light' | 'dark' | null (auto)
