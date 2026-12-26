@@ -474,7 +474,7 @@ async function uploadMedia(files) {
 }
 
 // ===== Boot =====
-// async function boot() {
+async function boot() {
 //   // ===== ВРЕМЕННАЯ ДИАГНОСТИКА: показать состояние WebApp API на экране =====
 //   try {
 //     const loadingDiv = document.querySelector('#loading div[style*="text-align:center"]');
