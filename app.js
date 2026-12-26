@@ -245,6 +245,12 @@ function getInitData() {
   return (tg && typeof tg.initData === 'string') ? tg.initData : '';
 }
 
+function _isMaxHost() {
+  try {
+    return location.hostname.indexOf('nedoput-app.website.yandexcloud.net') !== -1;
+  } catch (_) { return false; }
+}
+
 function _workerBases() {
   return [WORKER_URL, WORKER_URL_ALT];
 }
@@ -308,8 +314,8 @@ async function api(path, method, body) {
     new URLSearchParams(path.slice(qi + 1)).forEach(function (v, k) { qs[k] = v; });
   }
 
-  // MAX: всё идёт напрямую в Yandex Function
-  if (platform === 'max') {
+  // MAX: всё идёт напрямую в Yandex Function (по платформе или по хосту)
+  if (platform === 'max' || _isMaxHost()) {
     const action = YANDEX_ACTION_MAP[cleanPath];
     if (action) {
       const payload = Object.assign({}, body || {}, qs || {});
@@ -365,7 +371,7 @@ async function apiYandex(action, body) {
 async function uploadFile(file) {
   const bases = _workerBases();
 
-  if (platform === 'max') {
+  if (platform === 'max' || _isMaxHost()) {
     const mediaType = file.type.indexOf('video') === 0 ? 'video' : 'photo';
     const CHUNK_RAW = 900000;
     const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_RAW));
@@ -452,7 +458,7 @@ async function uploadMedia(files) {
     updateProgressLabel('Загрузка файла ' + (i + 1) + ' из ' + files.length + '...');
     const up = await uploadFile(files[i]);
     if (!up.ok) throw new Error('upload: ' + (up.error || '?') + (up.detail ? ' — ' + up.detail : ''));
-    if (platform === 'max' && up.token) {
+    if ((platform === 'max' || _isMaxHost()) && up.token) {
       media.push({
         type: up.media_type,
         token: up.token,
@@ -810,7 +816,7 @@ function bindSubmitForm() {
           author_mode: state.mode,
           request_id: reqId
         };
-        const submit = (platform === 'max')
+        const submit = (platform === 'max' || _isMaxHost())
           ? await apiYandex('miniapp_submit', submitBody)
           : await api('/mini/submit', 'POST', submitBody);
 
