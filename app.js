@@ -249,7 +249,7 @@ function _isMaxHost() {
   try {
     var h = location.hostname;
     return h.indexOf('nedoput-app.website.yandexcloud.net') !== -1
-        || h.indexOf('nedoput.layero.app') !== -1;
+        || h.indexOf('agish.gitverse.site') !== -1;
   } catch (_) { return false; }
 }
 
