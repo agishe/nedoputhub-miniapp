@@ -247,7 +247,9 @@ function getInitData() {
 
 function _isMaxHost() {
   try {
-    return location.hostname.indexOf('nedoput-app.website.yandexcloud.net') !== -1;
+    var h = location.hostname;
+    return h.indexOf('nedoput-app.website.yandexcloud.net') !== -1
+        || h.indexOf('nedoput.layero.app') !== -1;
   } catch (_) { return false; }
 }
 
